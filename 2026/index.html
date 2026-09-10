@@ -1,0 +1,12 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#142a43"><title>AI 세포·유전자 치료 | 수업 참여</title><link rel="stylesheet" href="styles.css"></head><body>
+<header><div class="brand"><span class="mark">AI</span><div><strong>AI 세포·유전자 치료</strong><small>CLASSROOM / <span id="termLabel">2026-2</span></small></div></div><div class="actions"><span id="identity"></span><button id="logout" class="ghost" hidden>로그아웃</button></div></header>
+<div id="demoBanner" class="demo" hidden>데모 · 가상 데이터만 사용합니다. 실제 수업에 제출되지 않습니다. <button id="demoStudent">학생 화면</button><button id="demoAdmin">교수자 화면</button><button id="demoReset">데모 초기화</button></div>
+<main><div id="message" role="status" aria-live="polite" hidden></div>
+<button id="retry" hidden>다시 불러오기</button>
+<section id="login" class="login panel"><span class="eyebrow">2026 FALL SEMESTER</span><h1>오늘의 발표와<br>질문을 기록하세요.</h1><p>조별 발표를 평가하고 수업 중 질문한 횟수를 제출합니다.<br>학번을 입력하면 소속 조가 자동으로 연결됩니다.</p><label>학번<input id="studentNumber" inputmode="numeric" placeholder="학번 입력" maxlength="12"></label><button id="studentLogin" class="primary">수업 참여하기</button><details style="margin-top:24px"><summary>교수자 로그인</summary><label>이메일<input id="adminEmail" type="email" autocomplete="username"></label><label>비밀번호<input id="adminPassword" type="password" autocomplete="current-password"></label><button id="adminLogin">교수자 로그인</button></details><a href="?demo=1" class="demoLink">데모 살펴보기 ↗</a><p class="muted">자기 조는 자동 제외 · 마감 전 수정 가능</p></section>
+<section id="workspace" hidden><div class="heading"><div><span class="eyebrow" id="modeLabel">CLASS PARTICIPATION</span><h1 id="pageTitle">수업 참여</h1></div><div class="actions"><label id="termControl" hidden>학기 <select id="termSelect"></select></label><button id="refresh" class="ghost">새로고침</button></div></div>
+<nav id="tabs" hidden aria-label="교수자 메뉴"><button data-tab="overview" class="active">오늘 수업</button><button data-tab="ratings">발표 평가</button><button data-tab="questions">질문 현황</button><button data-tab="settings">수업 설정</button></nav>
+<div id="sessionBar" class="panel sessionbar"><label>수업 선택<select id="sessionSelect"></select></label><div><span id="sessionStatus" class="badge"></span><p id="deadline" class="muted"></p></div></div>
+<div id="content"></div></section>
+<footer>AI 세포·유전자 치료 <span>발표 평가 · 질문 기록</span></footer></main>
+<script src="config.js"></script><script src="domain.js"></script><script src="app.js"></script></body></html>
