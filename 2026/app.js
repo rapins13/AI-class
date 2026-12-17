@@ -97,11 +97,14 @@ function renderPeerAdmin(){
  const sessions=config.sessions.filter(s=>s.peerEvaluation);
  $('sessionBar').hidden=true;
  if(!sessions.length){$('content').innerHTML='<section class="panel empty">마지막 수업 설정에서 「조원 상호평가」를 켜 주세요.</section>';return;}
- const s=sessions[0],rs=rows.filter(r=>r.session===s.date),submissions=rs.filter(r=>r.peerRatings&&Object.keys(r.peerRatings).length>0);
+ const s=sessions[0],rs=rows.filter(r=>r.session===s.date),submissions=rs.filter(r=>{
+  const st=config.roster.find(x=>x.id===r.studentId);
+  return st&&ClassroomDomain.expectedPeers(config,st).length>0&&Object.keys(r.peerRatings||{}).length===ClassroomDomain.expectedPeers(config,st).length;
+ });
  const detailed=rs.flatMap(r=>Object.entries(r.peerRatings||{}).map(([id,v])=>{const st=config.roster.find(st=>st.id===id);return [r.studentId,id,studentName(st||{id}),gn(r.group),...PK.map(k=>v[k]),PK.reduce((sum,k)=>sum+(v[k]||0),0),v.comment||''];}));
  const summary=config.roster.map(st=>{const scores=detailed.filter(row=>row[1]===st.id);return [st.id,studentName(st),gn(st.group),scores.length,...PK.map((k,j)=>scores.length?avg(scores.reduce((a,row)=>a+row[4+j],0)/scores.length):'—'),scores.length?avg(scores.reduce((a,row)=>a+row[9],0)/scores.length):'—'];});
- const status=config.roster.map(st=>[studentName(st),gn(st.group),rs.some(r=>r.studentId===st.id)?'제출':'미제출']);
- $('content').innerHTML=`<section class="panel"><span class="eyebrow">FINAL WEEK</span><h2>조원 상호평가 · ${esc(s.date)}</h2><p class="muted">평가자별 상세 기록은 교수자 화면에서 확인할 수 있습니다. 학번만 입력하면 제출할 수 있으므로 다른 사람의 학번으로 제출하지 않도록 학생들에게 안내해 주세요.</p><div class="grid"><div class="metric"><small>제출 학생</small><strong>${rs.length} / ${config.roster.length}</strong></div><div class="metric"><small>평가 대상 인원</small><strong>${config.roster.filter(st=>config.roster.some(x=>x.group===st.group&&x.id!==st.id)).length}</strong></div><div class="metric"><small>기록된 조원 평가</small><strong>${detailed.length}</strong></div></div></section>
+ const status=config.roster.map(st=>[studentName(st),gn(st.group),submissions.some(r=>r.studentId===st.id)?'제출':'미제출']);
+ $('content').innerHTML=`<section class="panel"><span class="eyebrow">FINAL WEEK</span><h2>조원 상호평가 · ${esc(s.date)}</h2><p class="muted">평가자별 상세 기록은 교수자 화면에서 확인할 수 있습니다. 학번만 입력하면 제출할 수 있으므로 다른 사람의 학번으로 제출하지 않도록 학생들에게 안내해 주세요.</p><div class="grid"><div class="metric"><small>제출 학생</small><strong>${submissions.length} / ${config.roster.length}</strong></div><div class="metric"><small>평가 대상 인원</small><strong>${config.roster.filter(st=>config.roster.some(x=>x.group===st.group&&x.id!==st.id)).length}</strong></div><div class="metric"><small>기록된 조원 평가</small><strong>${detailed.length}</strong></div></div></section>
  <section class="panel"><div class="toolbar"><h2>학생별 평균 점수 (25점 만점)</h2><button id="exportPeerSummary">평균 CSV</button></div>${table(['학번','학생','소속 조','응답 수',...PLABELS,'총점 평균'],summary)}</section>
  <section class="panel"><div class="toolbar"><h2>제출 현황</h2><button id="exportPeerStatus">제출 현황 CSV</button></div>${table(['학생','소속 조','제출 상태'],status)}</section>
  <section class="panel"><div class="toolbar"><h2>평가 상세 및 의견</h2><button id="exportPeerDetail">상세 CSV</button></div>${table(['평가자 학번','평가 대상 학번','평가 대상','소속 조',...PLABELS,'총점','기타 의견'],detailed)}</section>`;
@@ -123,8 +126,8 @@ function renderSettings(){let edit=structuredClone(config);$('content').innerHTM
  <p class="muted">적용 후 하단의 「설정 저장」을 눌러야 실제 반영됩니다.</p>
  </details>
  <div class="panel" style="margin:18px 0;border-style:dashed">
- <h3>조 편성 · 이름 명단 한 번에 불러오기</h3>
- <p class="muted">교수자 전용 JSON 파일을 선택하면 조 이름과 학생 20명의 학번·소속 조·이름을 일괄 입력합니다. 기존 수업 일정과 제출 기록은 유지하며, 실제 저장은 「설정 저장」을 눌러야 합니다. 파일은 이 브라우저에서만 읽습니다.</p>
+ <h3>실제 상호평가 활성화 · 최종 조 편성 불러오기</h3>
+ <p class="muted">교수자 전용 JSON 파일을 선택하면 조 이름과 학생 20명의 학번·소속 조·이름을 일괄 입력하고, 마지막 주 수업의 조원 상호평가를 제출 가능 상태로 설정합니다. 기존 수업 기록은 유지하며, 실제 적용은 맨 아래 「설정 저장」을 눌러야 합니다. 파일은 브라우저에서만 읽고 공개 GitHub에 올리지 않습니다.</p>
  <label>교수자 전용 조 편성 파일 (.json)<input id="classRosterFile" type="file" accept=".json,application/json"></label>
  <p class="muted" id="rosterImportStatus"></p>
  </div>
@@ -144,15 +147,25 @@ function renderSettings(){let edit=structuredClone(config);$('content').innerHTM
    const rosterRows=doc.roster.map(r=>[String(r.id||'').trim(),String(r.group||'').trim(),String(r.name||'').trim()]);
    if(!groupRows.length||!rosterRows.length||rosterRows.some(row=>row.some(v=>!v)))throw Error('조 이름과 모든 학생의 학번·조·이름이 필요합니다.');
    const existing=new Map(config.roster.map(st=>[st.id,st]));
-   const candidate={...edit,groups:groupRows.map(([id,name])=>({id,name})),roster:rosterRows.map(([id,group,name])=>({id,group,name,email:existing.get(id)?.email||id+'@class.local'}))};
+   const configuredSessions=edit.sessions.map(x=>({...x,peerEvaluation:false}));
+   if(!configuredSessions.length)configuredSessions.push({date:'2026-12-17',label:'마지막 주 · 조원 상호평가',open:true,deadline:null,targets:[],peerEvaluation:true});
+   else{
+    const latest=[...configuredSessions].sort((a,b)=>a.date.localeCompare(b.date)).at(-1);
+    const finalSession=configuredSessions.find(x=>x.date===latest.date);
+    finalSession.peerEvaluation=true;
+    finalSession.open=true;
+    finalSession.deadline=null;
+   }
+   const candidate={...edit,sessions:configuredSessions,groups:groupRows.map(([id,name])=>({id,name})),roster:rosterRows.map(([id,group,name])=>({id,group,name,email:existing.get(id)?.email||id+'@class.local'}))};
    ClassroomDomain.validateConfig(candidate);
    ClassroomDomain.protectHistory(config,candidate,rows);
    $('groupsInput').value=groupRows.map(r=>r.join('\t')).join('\n');
    $('rosterInput').value=rosterRows.map(r=>r.join('\t')).join('\n');
    edit.groups=candidate.groups;
+   edit.sessions=candidate.sessions;
    dirty=true;dates();
-   $('rosterImportStatus').textContent=`불러오기 완료: ${groupRows.length}개 조, ${rosterRows.length}명. 아래 「설정 저장」을 눌러야 반영됩니다.`;
-   notice('조 편성 파일을 확인했습니다. 저장 전 명단과 조를 검토해 주세요.');
+   $('rosterImportStatus').textContent=`불러오기 완료: ${groupRows.length}개 조, ${rosterRows.length}명. 마지막 수업에 상호평가를 활성화했습니다. 아래 「설정 저장」을 누르면 실제 반영됩니다.`;
+   notice('조 편성과 마지막 주 상호평가 설정을 준비했습니다. 맨 아래 「설정 저장」을 눌러 학생 제출을 활성화하세요.');
   }catch(err){$('rosterImportStatus').textContent='불러오기 실패';error(err);}
   finally{e.target.value='';}
  };
