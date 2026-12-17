@@ -36,7 +36,17 @@ async function api(action,input={}){
  if(action==='legacy')return {rows:[]};
 }
 function notice(msg,error=false){$('message').textContent=msg;$('message').className=error?'error':'';$('message').hidden=!msg;}
-function error(e){notice(e.message||'요청에 실패했습니다. 연결 상태를 확인하고 다시 시도하세요.',true);$('retry').hidden=!user&&!DEMO;}
+function error(e){
+ const detail=String(e?.message||'');
+ const permission=String(e?.code||'').includes('permission-denied')||/missing or insufficient permissions/i.test(detail);
+ if(permission){
+  notice('제출 내용이 Firebase에 저장되지 않았습니다. 사이트의 데이터베이스 쓰기 권한(permission-denied)이 거부되었습니다. 교수가 Firestore 규칙을 수정해야 합니다. 입력 내용은 이 화면에 남아 있으니 새로고침하지 마세요.',true);
+ }else{
+  notice(detail||'요청에 실패했습니다. 연결 상태를 확인하고 다시 시도하세요.',true);
+ }
+ console.error('Classroom request failed',e?.code||'',e);
+ $('retry').hidden=!user&&!DEMO;
+}
 function gn(id){return config?.groups.find(g=>g.id===id)?.name||id;}
 function ss(){return config?.sessions.find(s=>s.date===$('sessionSelect').value);}
 function peersFor(st){return st?config.roster.filter(r=>r.group===st.group&&r.id!==st.id):[];}
