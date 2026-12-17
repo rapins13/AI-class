@@ -12,8 +12,20 @@ const PDESC=['조별 회의와 활동에 적극적으로 참여했나요?','자�
 function studentName(st){return st.name?st.name+' · '+st.id:st.id;}
 function peerDisplayName(st){return st.name||'이름 미등록';}
 let term=window.CLASSROOM_CONFIG.term,config=null,rows=[],student=null,admin=false,tab='overview',busy=false,draft=null,dirty=false,requestSeq=0,apiCall=null,user=null;
-const DEMOKEY='ai-class-2026-demo-v2';
-function demoSeed(){const date='2026-09-10';return {config:{title:'AI 세포·유전자 치료',revision:1,groups:[{id:'g1',name:'1조 · Cell Makers'},{id:'g2',name:'2조 · Gene Bridge'},{id:'g3',name:'3조 · Stem Lab'}],roster:[{id:'20260001',email:'student1@example.com',group:'g1',name:'김학생'},{id:'20260004',email:'student4@example.com',group:'g1',name:'이학생'},{id:'20260005',email:'student5@example.com',group:'g1',name:'박학생'},{id:'20260002',email:'student2@example.com',group:'g2',name:'최학생'},{id:'20260003',email:'student3@example.com',group:'g3',name:'정학생'}],sessions:[{date,label:'2주차 · 줄기세포와 AI',open:true,deadline:null,targets:['g1','g2','g3']},{date:'2026-09-17',label:'3주차 · 세포 치료',open:false,deadline:null,targets:['g2','g3']},{date:'2026-12-17',label:'마지막 주 · 조원 상호평가',open:true,deadline:null,targets:[],peerEvaluation:true}]},rows:[{id:date+'_20260002',session:date,studentId:'20260002',group:'g2',questions:2,version:1,updatedAt:'2026-09-10T05:20:00Z',ratings:{g1:{content:4,clarity:5,engagement:4,comment:'그림으로 설명해서 이해하기 쉬웠어요.'},g3:{content:5,clarity:4,engagement:4,comment:''}}}]};}
+const DEMOKEY='ai-class-2026-demo-v3';
+function demoSeed(){
+ const groupNames=['1조 · Celltrione','2조 · TWOgether','3조 · 겁쟁이 종합병원','4조 · GEN4I',"5조 · 5'end"];
+ const groups=groupNames.map((name,i)=>({id:'g'+(i+1),name}));
+ const roster=groups.flatMap((g,i)=>Array.from({length:4},(_,j)=>{
+  const idx=i*4+j+1,id=String(20260000+idx);
+  return {id,group:g.id,name:'가상 학생 '+String(idx).padStart(2,'0'),email:id+'@example.com'};
+ }));
+ return {config:{title:'AI 세포·유전자 치료',revision:1,groups,roster,sessions:[
+  {date:'2026-09-10',label:'2주차 · 줄기세포와 AI',open:true,deadline:null,targets:['g1','g2','g3','g4','g5']},
+  {date:'2026-09-17',label:'3주차 · 세포 치료',open:false,deadline:null,targets:['g2','g3']},
+  {date:'2026-12-17',label:'마지막 주 · 조원 상호평가',open:true,deadline:null,targets:[],peerEvaluation:true}
+ ]},rows:[]};
+}
 let memoryDemo=null;function demoData(){try{return JSON.parse(localStorage.getItem(DEMOKEY))||demoSeed();}catch{return memoryDemo||demoSeed();}}
 function saveDemo(v){memoryDemo=v;try{localStorage.setItem(DEMOKEY,JSON.stringify(v));}catch{}}
 async function api(action,input={}){
