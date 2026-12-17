@@ -1,6 +1,9 @@
 'use strict';
 const $=id=>document.getElementById(id),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const DEMO=new URLSearchParams(location.search).has('demo');
+// Keep live peer assessments and real roster names disabled until verified Firebase Auth
+// and server-side Firestore rules are deployed. This UI hold is not itself access control.
+const LIVE_PEER_SECURITY_READY=false;
 const K=['content','clarity','engagement'];const LABELS=['내용의 정확성·깊이','발표 명료성·구성','청중과의 상호작용'];
 const DESC=['핵심 개념과 근거가 정확하고 충분했나요?','설명과 자료의 흐름이 이해하기 쉬웠나요?','질문에 답하고 청중의 이해를 도왔나요?'];
 const PK=ClassroomDomain.peerKeys;
@@ -116,7 +119,7 @@ function renderSettings(){let edit=structuredClone(config);$('content').innerHTM
  <label>교수자 전용 조 편성 파일 (.json)<input id="classRosterFile" type="file" accept=".json,application/json"></label>
  <p class="muted" id="rosterImportStatus"></p>
  </div>
- <p class="muted">조 ID 예: g1, g2. 명단에는 학번·조·이름만 저장하세요. 조원 상호평가 화면에는 학번 없이 이름만 표시합니다. 제출 기록이 있는 학생의 소속과 수업 평가 대상 변경은 차단됩니다.</p></section><section class="panel"><div class="toolbar"><h2>수업 일정·발표 조</h2><button id="addSession">수업 추가</button></div><div id="sessionEditors"></div><p class="muted">마감 시간은 한국 시간입니다. 발표 조를 선택하지 않으면 질문 수만 받습니다. 제출 가능 체크를 해제하면 즉시 마감됩니다. 조원 상호평가는 마지막 주에 한 번만 사용할 수 있습니다. ⚠️ 본인 인증 및 Firebase 보안 규칙 검증 전에는 실제 평가를 활성화하지 마세요.</p></section><button class="primary" id="saveSettings">설정 저장</button>`;
+ <p class="muted">조 ID 예: g1, g2. 명단에는 학번·조·이름만 저장하세요. 조원 상호평가 화면에는 학번 없이 이름만 표시합니다. 제출 기록이 있는 학생의 소속과 수업 평가 대상 변경은 차단됩니다.</p></section><section class="panel"><div class="toolbar"><h2>수업 일정·발표 조</h2><button id="addSession">수업 추가</button></div><div id="sessionEditors"></div><p class="muted">마감 시간은 한국 시간입니다. 발표 조를 선택하지 않으면 질문 수만 받습니다. 제출 가능 체크를 해제하면 즉시 마감됩니다. 조원 상호평가는 마지막 주에 한 번만 사용할 수 있습니다. ⚠️ 본인 인증 및 Firebase 보안 규칙 검증 전에는 실서비스에서 실제 학생 이름 저장·조원 상호평가가 차단됩니다. 데모로 먼저 확인하세요.</p></section><button class="primary" id="saveSettings">설정 저장</button>`;
  function groupInput(){return parseLines($('groupsInput').value,2).map(([id,name])=>({id,name}));}
  function dates(){let groups;try{groups=groupInput();}catch{groups=edit.groups;}$('sessionEditors').innerHTML=edit.sessions.map((s,i)=>`<div class="sessionedit" data-i="${i}"><label>수업일<input type="date" data-f="date" value="${s.date}"></label><label>수업 이름<input data-f="label" value="${esc(s.label)}" maxlength="100"></label><label>마감 (선택)<input type="datetime-local" data-f="deadline" value="${s.deadline?new Date(Date.parse(s.deadline)+9*3600000).toISOString().slice(0,16):''}"></label><button data-remove="${i}" class="danger">제거</button><div class="targets"><label><input type="checkbox" data-f="open" ${s.open?'checked':''}> 제출 가능</label><label><input type="checkbox" data-f="peerEvaluation" ${s.peerEvaluation?'checked':''}> 마지막 주 조원 상호평가</label>${groups.map(g=>`<label><input type="checkbox" data-target="${esc(g.id)}" ${s.targets.includes(g.id)?'checked':''}> ${esc(g.name)}</label>`).join('')}</div></div>`).join('')||'<p class="empty">수업 날짜를 추가해 주세요.</p>';
  $('sessionEditors').querySelectorAll('input').forEach(el=>el.onchange=()=>{const s=edit.sessions[Number(el.closest('[data-i]').dataset.i)];if(el.dataset.target){s.targets=Array.from(el.closest('[data-i]').querySelectorAll('[data-target]:checked')).map(x=>x.dataset.target);}else if(el.dataset.f==='deadline')s.deadline=el.value?new Date(el.value+':00+09:00').toISOString():null;else s[el.dataset.f]=el.type==='checkbox'?el.checked:el.value;dirty=true;});
@@ -189,9 +192,11 @@ async function liveApi(action,input={}){
  }
  if(action==='saveConfig'){
   ClassroomDomain.validateConfig(input.config);
+  if(!LIVE_PEER_SECURITY_READY&&(input.config.sessions.some(s=>s.peerEvaluation)||input.config.roster.some(st=>st.name)))throw Error('현재 본인 인증 및 Firebase 접근 권한 점검 전이므로 실제 학생 이름 등록·조원 상호평가는 임시 차단되어 있습니다. 데모 화면에서 확인할 수 있습니다.');
   await db.runTransaction(async tx=>{const old=await tx.get(root);if((old.data()?.config.revision||0)!==input.revision)throw Error('설정이 업데이트되었습니다. 새로고침하세요.');ClassroomDomain.protectHistory(old.data()?.config||defaults(),input.config,rows);tx.set(root,{config:{...input.config,revision:input.revision+1}});});return {ok:true};
  }
  if(action==='submit'){
+  if(!LIVE_PEER_SECURITY_READY&&input.peerRatings&&Object.keys(input.peerRatings).length)throw Error('Firebase 본인 인증 및 데이터 접근 권한 확인 전에는 조원 상호평가를 제출할 수 없습니다.');
   const ref=rec.doc(input.session+'_'+studentId);
   await db.runTransaction(async tx=>{
    const cs=await tx.get(root),prev=await tx.get(ref),c=cs.data().config;
