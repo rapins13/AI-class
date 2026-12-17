@@ -13,6 +13,11 @@ function validateConfig(c){
  const dates=new Set();c.sessions.forEach(s=>{check(/^\d{4}-\d{2}-\d{2}$/.test(s.date)&&!dates.has(s.date)&&new Date(s.date).toISOString().slice(0,10)===s.date,'수업 날짜 중복 또는 형식을 확인하세요.');check(typeof s.label==='string'&&s.label.length<=100&&typeof s.open==='boolean','수업 이름과 상태를 확인하세요.');check(s.peerEvaluation===undefined||typeof s.peerEvaluation==='boolean','상호평가 설정을 확인하세요.');check(Array.isArray(s.targets)&&new Set(s.targets).size===s.targets.length&&s.targets.every(g=>gs.has(g)),'발표 조를 확인하세요.');check(s.deadline===null||(typeof s.deadline==='string'&&Number.isFinite(Date.parse(s.deadline))),'마감 시간을 확인하세요.');dates.add(s.date);});
  const peerSessions=c.sessions.filter(s=>s.peerEvaluation);
  check(peerSessions.length<=1&&(!peerSessions.length||peerSessions[0].date===c.sessions.map(s=>s.date).sort().at(-1)),'조원 상호평가는 마지막 수업에만 설정할 수 있습니다.');
+ if(peerSessions.length){
+  check(c.roster.every(r=>typeof r.name==='string'&&r.name.trim().length>0),'조원 상호평가를 사용하려면 학생 명단의 이름을 모두 등록하세요.');
+  const labels=new Set();
+  c.roster.forEach(r=>{const name=r.name.trim();const key=r.group+'\u0000'+name;check(!labels.has(key),'같은 조에 동명이인이 있습니다. 학생을 구분할 수 있도록 이름 표시를 달리 등록하세요.');labels.add(key);});
+ }
  return c;
 }
 function expectedTargets(c,s,r){return s.targets.filter(g=>g!==r.group);}
