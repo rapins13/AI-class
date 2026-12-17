@@ -109,12 +109,41 @@ function renderSettings(){let edit=structuredClone(config);$('content').innerHTM
  <label>학번 + 이름 (탭 또는 쉼표로 구분)<textarea id="namesInput" rows="6" placeholder="20260001,홍길동"></textarea></label>
  <button type="button" id="applyNames">현재 명단에 이름 적용</button>
  <p class="muted">적용 후 하단의 「설정 저장」을 눌러야 실제 반영됩니다.</p>
- </details><p class="muted">조 ID 예: g1, g2. 명단에는 학번·조·이름만 저장하세요. 조원 상호평가 화면에는 학번 없이 이름만 표시합니다. 제출 기록이 있는 학생의 소속과 수업 평가 대상 변경은 차단됩니다.</p></section><section class="panel"><div class="toolbar"><h2>수업 일정·발표 조</h2><button id="addSession">수업 추가</button></div><div id="sessionEditors"></div><p class="muted">마감 시간은 한국 시간입니다. 발표 조를 선택하지 않으면 질문 수만 받습니다. 제출 가능 체크를 해제하면 즉시 마감됩니다. 조원 상호평가는 마지막 주에 한 번만 사용할 수 있습니다.</p></section><button class="primary" id="saveSettings">설정 저장</button>`;
+ </details>
+ <div class="panel" style="margin:18px 0;border-style:dashed">
+ <h3>조 편성 · 이름 명단 한 번에 불러오기</h3>
+ <p class="muted">교수자 전용 JSON 파일을 선택하면 조 이름과 학생 20명의 학번·소속 조·이름을 일괄 입력합니다. 기존 수업 일정과 제출 기록은 유지하며, 실제 저장은 「설정 저장」을 눌러야 합니다. 파일은 이 브라우저에서만 읽습니다.</p>
+ <label>교수자 전용 조 편성 파일 (.json)<input id="classRosterFile" type="file" accept=".json,application/json"></label>
+ <p class="muted" id="rosterImportStatus"></p>
+ </div>
+ <p class="muted">조 ID 예: g1, g2. 명단에는 학번·조·이름만 저장하세요. 조원 상호평가 화면에는 학번 없이 이름만 표시합니다. 제출 기록이 있는 학생의 소속과 수업 평가 대상 변경은 차단됩니다.</p></section><section class="panel"><div class="toolbar"><h2>수업 일정·발표 조</h2><button id="addSession">수업 추가</button></div><div id="sessionEditors"></div><p class="muted">마감 시간은 한국 시간입니다. 발표 조를 선택하지 않으면 질문 수만 받습니다. 제출 가능 체크를 해제하면 즉시 마감됩니다. 조원 상호평가는 마지막 주에 한 번만 사용할 수 있습니다.</p></section><button class="primary" id="saveSettings">설정 저장</button>`;
  function groupInput(){return parseLines($('groupsInput').value,2).map(([id,name])=>({id,name}));}
  function dates(){let groups;try{groups=groupInput();}catch{groups=edit.groups;}$('sessionEditors').innerHTML=edit.sessions.map((s,i)=>`<div class="sessionedit" data-i="${i}"><label>수업일<input type="date" data-f="date" value="${s.date}"></label><label>수업 이름<input data-f="label" value="${esc(s.label)}" maxlength="100"></label><label>마감 (선택)<input type="datetime-local" data-f="deadline" value="${s.deadline?new Date(Date.parse(s.deadline)+9*3600000).toISOString().slice(0,16):''}"></label><button data-remove="${i}" class="danger">제거</button><div class="targets"><label><input type="checkbox" data-f="open" ${s.open?'checked':''}> 제출 가능</label><label><input type="checkbox" data-f="peerEvaluation" ${s.peerEvaluation?'checked':''}> 마지막 주 조원 상호평가</label>${groups.map(g=>`<label><input type="checkbox" data-target="${esc(g.id)}" ${s.targets.includes(g.id)?'checked':''}> ${esc(g.name)}</label>`).join('')}</div></div>`).join('')||'<p class="empty">수업 날짜를 추가해 주세요.</p>';
  $('sessionEditors').querySelectorAll('input').forEach(el=>el.onchange=()=>{const s=edit.sessions[Number(el.closest('[data-i]').dataset.i)];if(el.dataset.target){s.targets=Array.from(el.closest('[data-i]').querySelectorAll('[data-target]:checked')).map(x=>x.dataset.target);}else if(el.dataset.f==='deadline')s.deadline=el.value?new Date(el.value+':00+09:00').toISOString():null;else s[el.dataset.f]=el.type==='checkbox'?el.checked:el.value;dirty=true;});
  $('sessionEditors').querySelectorAll('[data-remove]').forEach(b=>b.onclick=()=>{if(!confirm('이 수업을 설정에서 제거할까요? 제출 기록이 있으면 저장 시 거부됩니다.'))return;edit.sessions.splice(Number(b.dataset.remove),1);dirty=true;dates();});}
  dates();
+ $('classRosterFile').onchange=async e=>{
+  const selected=e.target.files?.[0];if(!selected)return;
+  try{
+   if(selected.size>200000)throw Error('조 편성 파일 크기는 200KB 이하여야 합니다.');
+   const doc=JSON.parse((await selected.text()).replace(/^\uFEFF/,''));
+   if(!doc||!Array.isArray(doc.groups)||!Array.isArray(doc.roster))throw Error('조 편성 파일에 groups와 roster 항목이 필요합니다.');
+   const groupRows=doc.groups.map(g=>[String(g.id||'').trim(),String(g.name||'').trim()]);
+   const rosterRows=doc.roster.map(r=>[String(r.id||'').trim(),String(r.group||'').trim(),String(r.name||'').trim()]);
+   if(!groupRows.length||!rosterRows.length||rosterRows.some(row=>row.some(v=>!v)))throw Error('조 이름과 모든 학생의 학번·조·이름이 필요합니다.');
+   const existing=new Map(config.roster.map(st=>[st.id,st]));
+   const candidate={...edit,groups:groupRows.map(([id,name])=>({id,name})),roster:rosterRows.map(([id,group,name])=>({id,group,name,email:existing.get(id)?.email||id+'@class.local'}))};
+   ClassroomDomain.validateConfig(candidate);
+   ClassroomDomain.protectHistory(config,candidate,rows);
+   $('groupsInput').value=groupRows.map(r=>r.join('\t')).join('\n');
+   $('rosterInput').value=rosterRows.map(r=>r.join('\t')).join('\n');
+   edit.groups=candidate.groups;
+   dirty=true;dates();
+   $('rosterImportStatus').textContent=`불러오기 완료: ${groupRows.length}개 조, ${rosterRows.length}명. 아래 「설정 저장」을 눌러야 반영됩니다.`;
+   notice('조 편성 파일을 확인했습니다. 저장 전 명단과 조를 검토해 주세요.');
+  }catch(err){$('rosterImportStatus').textContent='불러오기 실패';error(err);}
+  finally{e.target.value='';}
+ };
  $('applyNames').onclick=()=>{
   try{
    const additions=new Map();
@@ -136,7 +165,7 @@ function renderSettings(){let edit=structuredClone(config);$('content').innerHTM
  $('groupsInput').oninput=()=>dirty=true;$('groupsInput').onchange=()=>{dirty=true;dates();};$('rosterInput').oninput=$('courseTitle').oninput=()=>dirty=true;
  $('addSession').onclick=()=>{edit.sessions.push({date:'',label:'',open:false,deadline:null,targets:[]});dirty=true;dates();};
  $('newTerm').onclick=()=>{if(!discard())return;const t=prompt('새 학기 ID를 입력하세요. 예: 2027-1');if(!t)return;if(!/^\d{4}-[12]$/.test(t)){notice('예시처럼 입력하세요: 2027-1',true);return;}term=t;dirty=false;load();};
- $('saveSettings').onclick=async()=>{if(busy)return;try{edit.title=$('courseTitle').value.trim();edit.groups=groupInput();edit.roster=parseLines($('rosterInput').value,[2,3]).map(([id,group,name])=>({id,email:id+'@class.local',group,...(name?{name}:{})}));if(!edit.title)throw Error('과목명을 입력하세요.');if(edit.sessions.some(s=>!s.date))throw Error('모든 수업 날짜를 입력하세요.');if(!confirm(`${term} 설정을 저장할까요? 제출 가능 상태와 마감 시간이 즉시 적용됩니다.`))return;busy=true;$('saveSettings').disabled=true;await api('saveConfig',{config:edit,revision:config.revision||0});dirty=false;await load();notice('수업 설정을 저장했습니다.');}catch(e){error(e);}finally{busy=false;if($('saveSettings'))$('saveSettings').disabled=false;}};
+ $('saveSettings').onclick=async()=>{if(busy)return;try{edit.title=$('courseTitle').value.trim();edit.groups=groupInput();edit.roster=parseLines($('rosterInput').value,[2,3]).map(([id,group,name])=>({id,email:config.roster.find(r=>r.id===id)?.email||id+'@class.local',group,...(name?{name}:{})}));if(!edit.title)throw Error('과목명을 입력하세요.');if(edit.sessions.some(s=>!s.date))throw Error('모든 수업 날짜를 입력하세요.');if(!confirm(`${term} 설정을 저장할까요? 제출 가능 상태와 마감 시간이 즉시 적용됩니다.`))return;busy=true;$('saveSettings').disabled=true;await api('saveConfig',{config:edit,revision:config.revision||0});dirty=false;await load();notice('수업 설정을 저장했습니다.');}catch(e){error(e);}finally{busy=false;if($('saveSettings'))$('saveSettings').disabled=false;}};
 }
 function parseLines(text,n){return text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map((l,i)=>{const fields=l.split(l.includes('\t')?'\t':',').map(s=>s.trim());const allowed=Array.isArray(n)?n:[n];if(!allowed.includes(fields.length)||fields.some(v=>!v))throw Error(`${i+1}번째 줄: ${allowed.join(' 또는 ')}개 항목을 탭 또는 쉼표로 구분하세요. 제목 행은 넣지 마세요.`);return fields;});}
 $('sessionSelect').onchange=()=>{if(!discard()){$('sessionSelect').value=lastSession;return;}dirty=false;lastSession=$('sessionSelect').value;render();};let lastSession='';$('sessionSelect').onfocus=()=>lastSession=$('sessionSelect').value;
